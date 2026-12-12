@@ -15,8 +15,8 @@ ones in use: when you change one, change it in both places.
 | File | What it does on the server |
 |---|---|
 | nginx.conf | Linked into /etc/nginx/sites-enabled/king777.uk. Serves king777.uk, www.king777.uk and app.king777.uk over HTTPS (certbot) and proxies everything to port 3000. |
-| pm2.config.cjs | PM2 process `king777`: port 3000, `SQLITE_DB_PATH=/var/www/king777.uk/data/site.db`. `pm2 restart king777` keeps these settings. |
-| deploy.sh | Backs up the database, moves `app/` to `origin/main`, runs `npm install` only when package.json changed, restarts `king777`, and goes back to the previous code if the site does not answer on port 3000. Log: /var/log/king777-deploy.log. |
+| pm2.config.cjs | PM2 process `king777`: port 3000, `SQLITE_DB_PATH=/var/www/king777.uk/data/site.db`, run as the system user `king777`, which owns app/, data/ and .env. `pm2 restart king777` keeps these settings. |
+| deploy.sh | Backs up the database, moves `app/` to `origin/main`, runs `npm install` only when package.json changed, hands the files back to user `king777`, restarts the app, and goes back to the previous code if the site does not answer on port 3000. A push that changes only docs, `deploy/` or the workflows updates the checkout without a restart. Log: /var/log/king777-deploy.log. |
 | backup.sh | Run nightly at 02:30 UTC by /etc/cron.d/site-backups. |
 
 The repo's own `ecosystem.config.cjs` has no `SQLITE_DB_PATH`, so starting PM2 from it would open an empty
@@ -38,7 +38,8 @@ To deploy by hand on the server: `/var/www/king777.uk/server/deploy.sh`
 
 1. Stop the app (`pm2 stop king777`) so site.db and its -wal and -shm files are copied together.
 2. Copy the whole `/var/www/king777.uk` folder to the new server.
-3. Link `server/nginx.conf` into `/etc/nginx/sites-enabled/`, issue certificates with certbot, and start
+3. Create the `king777` user (`useradd --system --user-group --no-create-home --shell /usr/sbin/nologin king777`)
+   and give it app/, data/ and .env. Link `server/nginx.conf` into `/etc/nginx/sites-enabled/`, issue certificates with certbot, and start
    PM2 from `server/pm2.config.cjs`.
 4. Copy the `king777-github-deploy` line from /root/.ssh/authorized_keys to the new server.
 5. Point the DNS records at the new server and update the `VPS_HOST` secret.

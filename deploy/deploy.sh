@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deploy king777.uk from GitHub main. Run by the GitHub workflow (.github/workflows/deploy.yml), whose SSH key
-# can run nothing but this script (see /root/.ssh/authorized_keys), or by hand.
+# can run nothing but this script (see /root/.ssh/authorized_keys), or by hand. The app runs as user king777,
+# so files are handed back to it after every update.
 # Backs up the database, updates the code, installs packages only when package.json changed, restarts the
 # app, and goes back to the previous code if the site does not answer afterwards.
 set -euo pipefail
@@ -20,6 +21,13 @@ NEXT=$(git rev-parse origin/main)
 echo "$(date -Is) deploy: $(git rev-parse --short "$PREV") -> $(git rev-parse --short "$NEXT")"
 if [ "$PREV" = "$NEXT" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
   echo "already up to date, nothing to deploy"; exit 0
+fi
+
+# Only docs or deploy files changed: update the checkout, no restart needed.
+CHANGED=$(git diff --name-only "$PREV" "$NEXT" | grep -vE "^(deploy/|\.github/|workflows/)|\.md$" || true)
+if [ "$PREV" != "$NEXT" ] && [ -z "$CHANGED" ]; then
+  git reset -q --hard "$NEXT" && chown -R king777:king777 "$APP"
+  echo "$(date -Is) only docs/deploy files changed, updated to $(git log -1 --format="%h %s") without a restart"; exit 0
 fi
 
 # 1. Back up the database (pre-deploy copies are kept 14 days)
@@ -47,6 +55,7 @@ site_ok() {
 # 2. Update the code and restart
 git reset -q --hard "$NEXT"
 install_if_changed
+chown -R king777:king777 "$APP"
 pm2 restart king777 >/dev/null
 
 # 3. Check, and go back if the site does not answer
@@ -57,6 +66,7 @@ else
   pm2 logs king777 --lines 30 --nostream || true
   git reset -q --hard "$PREV"
   install_if_changed
+  chown -R king777:king777 "$APP"
   pm2 restart king777 >/dev/null
   site_ok && echo "previous code is running again" || echo "WARNING: site still not answering"
   exit 1
