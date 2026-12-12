@@ -4,6 +4,11 @@ on:
     branches:
       - main
 
+# One deploy at a time: a newer push waits for the running one to finish.
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -14,10 +19,6 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            export PATH=$PATH:/usr/local/bin:/usr/bin
-            cd /var/www/king777.uk/app
-            git fetch origin
-            git reset --hard origin/main
-            npm install better-sqlite3@latest
-            pm2 restart king777
+          # The server lets this key run only /var/www/king777.uk/server/deploy.sh, whatever is sent here.
+          # See deploy/README.md.
+          script: /var/www/king777.uk/server/deploy.sh
