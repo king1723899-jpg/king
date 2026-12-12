@@ -16,7 +16,7 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             export PATH=$PATH:/usr/local/bin:/usr/bin
-            cd /var/www/king777.uk
+            cd /var/www/king777.uk/app
             git fetch origin
             git reset --hard origin/main
             npm install better-sqlite3@latest
