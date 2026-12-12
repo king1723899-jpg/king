@@ -9640,6 +9640,47 @@ const resolveServerBetQuote = ({ matchId, marketId, selectionId, isBack, request
     matchName: String(row.name || ""),
   };
 };
+// Player book: profit (+) or loss (-) on every runner if that runner wins, over the player's open bets on a match.
+// A back on X wins stake x (odds - 1) when X wins and loses the stake when any other runner wins; a lay is the
+// reverse. Fancy markets keep their own per-line figure. Keys are "<marketId>_<selectionId>", as the match page reads.
+const fa101MarketRunnerIds = (matchId, marketId) => {
+  const ev = fa101.isActive() ? fa101.cachedEvent(String(matchId)) : null;
+  for (const [group] of FA101_MARKET_GROUPS) {
+    const m = (ev?.markets?.[group] || []).find((x) => String(x?.market_id) === String(marketId));
+    if (m) return (m.runners || []).map((r) => String(r?.runner_id ?? "")).filter(Boolean);
+  }
+  return [];
+};
+const userRunnerBook = (userId, matchId) => {
+  const rows = db
+    .prepare("SELECT market_id,selection_id,is_back,odds,stack,volume,fancy_line,bet_on,pnl FROM bets WHERE user_id=? AND match_id=? AND status='unsettled'")
+    .all(String(userId), matchId);
+  const book = {};
+  const markets = new Map();
+  for (const r of rows) {
+    const key = `${r.market_id}_${r.selection_id}`;
+    const isFancy = (r.fancy_line !== null && r.fancy_line !== undefined && String(r.fancy_line) !== "") || String(r.bet_on || "").toUpperCase() === "FANCY";
+    if (isFancy) { book[key] = Math.round((toNum(book[key], 0) + toNum(r.pnl, 0)) * 100) / 100; continue; }
+    if (!markets.has(String(r.market_id))) markets.set(String(r.market_id), []);
+    markets.get(String(r.market_id)).push(r);
+  }
+  for (const [marketId, bets] of markets) {
+    const runners = new Set(fa101MarketRunnerIds(matchId, marketId));
+    for (const b of bets) runners.add(String(b.selection_id));
+    for (const runner of runners) {
+      let total = 0;
+      for (const b of bets) {
+        const stake = toNum(b.stack, 0);
+        const profit = stake * (toNum(b.odds, 1) - 1);
+        const isBack = Number(b.is_back) === 1;
+        const onRunner = String(b.selection_id) === runner;
+        total += isBack ? (onRunner ? profit : -stake) : (onRunner ? -profit : stake);
+      }
+      book[`${marketId}_${runner}`] = Math.round(total * 100) / 100;
+    }
+  }
+  return book;
+};
 const handlePlaceBet = (req, res) => {
   if (PLATFORM_MODE !== "b2b" || String(req.body?.platform || req.body?.platformType || "b2b").trim().toLowerCase() === "b2c") {
     return res.status(403).json({ error: true, message: "B2B platform only" });
@@ -9838,7 +9879,8 @@ const handlePlaceBet = (req, res) => {
     data: {
       bet: betOut,
       exposer: nextExposer,
-      profitlist: { [`${bet.market_id}_${bet.selection_id}`]: Number(pnl.toFixed(2)) },
+      // Whole-match book, so every runner shows its profit or loss (not only the one just bet on).
+      profitlist: { [`${bet.market_id}_${bet.selection_id}`]: Number(pnl.toFixed(2)), ...userRunnerBook(u.id, bet.match_id) },
     },
     changePassAndTxn: false,
   });
@@ -9949,8 +9991,10 @@ app.get("/api/bets", (req, res) => {
     status: r.status,
     createdAt: r.created_at,
   }));
-  const odds_profit = {};
-  for (const r of rows) odds_profit[`${r.market_id}_${r.selection_id}`] = toNum(odds_profit[`${r.market_id}_${r.selection_id}`], 0) + toNum(r.pnl, 0);
+  // Every runner's profit/loss over the open bets (a back also loses its stake on the other runners; a lay wins it).
+  let odds_profit = {};
+  if (matchId) odds_profit = userRunnerBook(uid, matchId);
+  else for (const r of rows) if (r.status === "unsettled") odds_profit[`${r.market_id}_${r.selection_id}`] = toNum(odds_profit[`${r.market_id}_${r.selection_id}`], 0) + toNum(r.pnl, 0);
   res.json(env("", { bets, odds_profit }));
 });
 

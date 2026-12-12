@@ -2504,3 +2504,27 @@ body:has(.modal-overlay.modal-open) #root { display: block; min-height: 0; paddi
 .casino-games-scroll .casino-game-box { height: 100%; }
 .casino-games-scroll .casino-game-image { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
 @media (max-width: 575.98px) { .casino-games-scroll { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+
+/* ---- Fix 2026-11-21: casino game window. The game opened inline under the tiles and its <iframe> had no
+   height (browser default 150 px). It now opens as a full-screen layer: title + EXIT bar on top, the
+   game fills the rest. Used by /casino-homepage/:code and the casino-int pages. ---- */
+.slot-iframe.show { position: fixed; inset: 0; z-index: 1080; display: flex; flex-direction: column; width: 100vw; height: 100vh; height: 100dvh; min-height: 0; margin: 0; border-radius: 0; background: #000; }
+.slot-iframe.show > .slot-header { flex: 0 0 auto; border-radius: 0; }
+.slot-iframe.show > .slot-header .close-slot-frame { cursor: pointer; padding: 6px 16px; border-radius: 8px; font-weight: 700; }
+.slot-iframe.show > iframe { flex: 1 1 auto; display: block; width: 100% !important; height: auto; min-height: 0; border: 0; background: #000; }
+body:has(.slot-iframe.show) { overflow: hidden; }
+
+/* ---- Fix 2026-11-21: bet slip + odds rows.
+   Stake box: the slip table is ~327 px wide and its padded cells left the stake input 38 px, too narrow to
+   type or read a stake. Odds rows: a runner with fewer than three prices (e.g. a bookmaker underdog with one
+   back and one lay) had its back price pushed under the LAY heading; each side now keeps a three-box width,
+   back prices sit next to LAY (right-aligned) and lay prices next to BACK (left-aligned). ---- */
+.place-bet table td, .place-bet table th { padding-left: 4px !important; padding-right: 4px !important; }
+.place-bet td.bet-stakes { min-width: 92px; }
+.place-bet .bet-stake, .place-bet td.bet-stakes .form-group { width: 100%; min-width: 84px; margin: 0; }
+.place-bet .bet-stake input[type=number], .place-bet td.bet-stakes input[type=number] { width: 100% !important; min-width: 84px; padding: 6px 6px !important; text-align: center; font-weight: 600; }
+@media (min-width: 768px) {
+  .markets .new-child.new-back, .markets .new-child.new-lay { flex: 0 0 auto; width: calc(var(--k-odd-w) * 3 + var(--k-odd-gap) * 2); }
+  .markets .new-child.new-back { justify-content: flex-end; }
+  .markets .new-child.new-lay { justify-content: flex-start; }
+}

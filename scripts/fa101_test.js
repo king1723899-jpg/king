@@ -211,6 +211,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   r = await bet({ marketId: "900", selectionId: 601, odds: 68, isBack: false, gtype: "match1", oddsType: "BM" });
   expectOk(r, "bookmaker lay at rate 68");
   assert.equal(r.data.bet.odds, 1.68, "bookmaker rate stored as decimal odds");
+  // Book covers every runner: back 100 @ 2.0 on 501 -> +100 / -100; lay 100 @ 1.68 on 601 -> -68 / +100.
+  const wantBook = { "1.100_501": 100, "1.100_502": -100, "900_601": -68, "900_602": 100 };
+  for (const [k, v] of Object.entries(wantBook)) assert.equal(r.data.profitlist[k], v, `placebet book ${k}: ` + JSON.stringify(r.data.profitlist));
+  const listed = (await call("GET", `/api/bets?matchId=${EV}`, u1)).json.data.odds_profit;
+  for (const [k, v] of Object.entries(wantBook)) assert.equal(listed[k], v, `bets book ${k}: ` + JSON.stringify(listed));
   r = await bet({ marketId: "900", selectionId: 601, odds: 60, isBack: false, gtype: "match1" });
   assert.equal(r.status, 409, "lay below the bookmaker rate refused");
   r = await bet({ marketId: "1.200", selectionId: 1, odds: 100, gtype: "fancy" });
